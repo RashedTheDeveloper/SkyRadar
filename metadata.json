@@ -1,0 +1,6 @@
+{
+  "name": "SkyRadar",
+  "description": "Real-time interactive dashboard tracking live and simulated flights with active flight paths, alerts, and deep insights.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

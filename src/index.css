@@ -1,0 +1,50 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: #0b0f19;
+  color: #f1f5f9;
+  margin: 0;
+  overflow: hidden;
+}
+
+/* Custom scrollbars for a clean tech UI */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0f172a;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+/* Custom Leaflet Tooltip resets to render styled custom HTML */
+.leaflet-tooltip.custom-trajectory-tooltip {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  direction: top !important;
+  padding: 0 !important;
+}
+
+.leaflet-tooltip.custom-trajectory-tooltip::before {
+  border-top-color: transparent !important;
+  border-bottom-color: transparent !important;
+  display: none !important;
+}
+
