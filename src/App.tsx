@@ -53,9 +53,15 @@ export const REAL_AIRPORT_COORDS: Record<string, { lat: number; lng: number }> =
 };
 
 export function getGeographicFlightPosition(flight: Flight): { lat: number; lng: number } {
-  const startGeo = REAL_AIRPORT_COORDS[flight.origin] || { lat: 34.0, lng: -118.0 };
-  const endGeo = REAL_AIRPORT_COORDS[flight.destination] || { lat: 34.0, lng: -118.0 };
-  const t = flight.progress / 100;
+  if (!flight) return { lat: 25.0, lng: -15.0 };
+  const startGeo = (flight.origin && REAL_AIRPORT_COORDS[flight.origin]) || { lat: 34.0, lng: -118.0 };
+  const endGeo = (flight.destination && REAL_AIRPORT_COORDS[flight.destination]) || { lat: 34.0, lng: -118.0 };
+  
+  let progress = flight.progress;
+  if (typeof progress !== 'number' || isNaN(progress)) {
+    progress = 0;
+  }
+  const t = Math.max(0, Math.min(1, progress / 100));
   
   // Calculate relative bezier interpolation in Lat/Lng space
   const midLat = (startGeo.lat + endGeo.lat) / 2;
@@ -67,19 +73,24 @@ export function getGeographicFlightPosition(flight: Flight): { lat: number; lng:
   
   let cx = midLat;
   let cy = midLng;
-  if (dist > 0) {
+  if (dist > 0 && !isNaN(dist) && isFinite(dist)) {
     cx = midLat - (dLng / dist) * offset;
     cy = midLng + (dLat / dist) * offset;
   }
   
-  const lat = (1 - t) * (1 - t) * startGeo.lat + 2 * (1 - t) * t * cx + t * t * endGeo.lat;
-  const lng = (1 - t) * (1 - t) * startGeo.lng + 2 * (1 - t) * t * cy + t * t * endGeo.lng;
+  let lat = (1 - t) * (1 - t) * startGeo.lat + 2 * (1 - t) * t * cx + t * t * endGeo.lat;
+  let lng = (1 - t) * (1 - t) * startGeo.lng + 2 * (1 - t) * t * cy + t * t * endGeo.lng;
+  
+  if (isNaN(lat) || !isFinite(lat)) lat = 25.0;
+  if (isNaN(lng) || !isFinite(lng)) lng = -15.0;
+  
   return { lat, lng };
 }
 
 export function getGeographicFlightPath(flight: Flight): { lat: number; lng: number }[] {
-  const startGeo = REAL_AIRPORT_COORDS[flight.origin] || { lat: 34.0, lng: -118.0 };
-  const endGeo = REAL_AIRPORT_COORDS[flight.destination] || { lat: 34.0, lng: -118.0 };
+  if (!flight) return [];
+  const startGeo = (flight.origin && REAL_AIRPORT_COORDS[flight.origin]) || { lat: 34.0, lng: -118.0 };
+  const endGeo = (flight.destination && REAL_AIRPORT_COORDS[flight.destination]) || { lat: 34.0, lng: -118.0 };
   
   const midLat = (startGeo.lat + endGeo.lat) / 1.7;
   const midLng = (startGeo.lng + endGeo.lng) / 1.7;
@@ -90,7 +101,7 @@ export function getGeographicFlightPath(flight: Flight): { lat: number; lng: num
   
   let cx = midLat;
   let cy = midLng;
-  if (dist > 0) {
+  if (dist > 0 && !isNaN(dist) && isFinite(dist)) {
     cx = midLat - (dLng / dist) * offset;
     cy = midLng + (dLat / dist) * offset;
   }
@@ -99,8 +110,12 @@ export function getGeographicFlightPath(flight: Flight): { lat: number; lng: num
   const path: { lat: number; lng: number }[] = [];
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    const lat = (1 - t) * (1 - t) * startGeo.lat + 2 * (1 - t) * t * cx + t * t * endGeo.lat;
-    const lng = (1 - t) * (1 - t) * startGeo.lng + 2 * (1 - t) * t * cy + t * t * endGeo.lng;
+    let lat = (1 - t) * (1 - t) * startGeo.lat + 2 * (1 - t) * t * cx + t * t * endGeo.lat;
+    let lng = (1 - t) * (1 - t) * startGeo.lng + 2 * (1 - t) * t * cy + t * t * endGeo.lng;
+    
+    if (isNaN(lat) || !isFinite(lat)) lat = 25.0;
+    if (isNaN(lng) || !isFinite(lng)) lng = -15.0;
+    
     path.push({ lat, lng });
   }
   return path;

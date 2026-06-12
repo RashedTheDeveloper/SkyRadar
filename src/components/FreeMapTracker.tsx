@@ -35,6 +35,7 @@ export default function FreeMapTracker({
   const markersRef = useRef<Record<string, L.Marker>>({});
   const airportMarkersRef = useRef<Record<string, L.Marker>>({});
   const polylineRef = useRef<L.Polyline | null>(null);
+  const backgroundPolylinesRef = useRef<L.Polyline[]>([]);
   const weatherLayersRef = useRef<L.Circle[]>([]);
   const gridLayerRef = useRef<L.LayerGroup | null>(null);
   
@@ -273,13 +274,18 @@ export default function FreeMapTracker({
     // 2. Draw Concentric Radar Rings around the viewport center OR selected flight marker to emulate tactical aeronautical overlays
     const radarCenter = map.getCenter();
     const selectedFlight = flights.find(f => f.id === selectedFlightId);
-    let centerLatLng = [radarCenter.lat, radarCenter.lng] as [number, number];
+    let centerLatLng = [radarCenter ? radarCenter.lat : 25.0, radarCenter ? radarCenter.lng : -15.0] as [number, number];
     let ringLabelPrefix = 'RADAR CENTER';
 
     if (selectedFlight) {
       const gPos = getGeographicFlightPosition(selectedFlight);
       centerLatLng = [gPos.lat, gPos.lng];
       ringLabelPrefix = selectedFlight.callsign;
+    }
+
+    // Safety checks for coordinates to prevent NaN
+    if (isNaN(centerLatLng[0]) || isNaN(centerLatLng[1]) || !isFinite(centerLatLng[0]) || !isFinite(centerLatLng[1])) {
+      centerLatLng = [25.0, -15.0];
     }
 
     // Define 3 radar circles of varying ranges (scales on map zoom!)
@@ -312,8 +318,12 @@ export default function FreeMapTracker({
         iconAnchor: [60, 6]
       });
       
-      const offsetLat = centerLatLng[0] + (rangeRadius / 111300) * 0.707;
-      const offsetLng = centerLatLng[1] + (rangeRadius / (111300 * Math.cos(centerLatLng[0] * Math.PI / 180))) * 0.707;
+      let offsetLat = centerLatLng[0] + (rangeRadius / 111300) * 0.707;
+      const cosVal = Math.cos(centerLatLng[0] * Math.PI / 180);
+      let offsetLng = centerLatLng[1] + (rangeRadius / (111300 * (Math.abs(cosVal) < 0.0001 ? 0.0001 : cosVal))) * 0.707;
+      
+      if (isNaN(offsetLat) || !isFinite(offsetLat)) offsetLat = centerLatLng[0] + 0.1;
+      if (isNaN(offsetLng) || !isFinite(offsetLng)) offsetLng = centerLatLng[1] + 0.1;
       
       const lbl = L.marker([offsetLat, offsetLng], { icon: labelIcon, interactive: false });
       lbl.addTo(gridGroup);
@@ -364,7 +374,7 @@ export default function FreeMapTracker({
     };
   }, [showWeather]);
 
-  // Static draw airports with responsive theme style classes
+  // Dynamic draw airports with reactive hub statuses
   const drawAirports = (map: L.Map) => {
     // Clear old airport markers first to prevent stacking
     (Object.values(airportMarkersRef.current) as L.Marker[]).forEach(m => m.remove());
@@ -376,13 +386,39 @@ export default function FreeMapTracker({
       divElement.style.width = '32px';
       divElement.style.height = '32px';
 
+      // Calculate real-time hub status from current flights
+      const associated = flights.filter(f => f.origin === code || f.destination === code);
+      let statusColor = 'bg-slate-500'; // idle (no associated active flights)
+      let statusPing = '';
+      let statusLabel = 'IDLE';
+
+      if (associated.length > 0) {
+        const hasEmergency = associated.some(f => f.status === 'emergency');
+        const hasDelayed = associated.some(f => f.status === 'delayed');
+        if (hasEmergency) {
+          statusColor = 'bg-rose-500 shadow-[0_0_8px_#f43f5e]';
+          statusLabel = 'CRITICAL';
+          statusPing = '<span class="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-rose-500 animate-ping opacity-75"></span>';
+        } else if (hasDelayed || associated.length >= 3) {
+          statusColor = 'bg-amber-500 shadow-[0_0_8px_#f59e0b]';
+          statusLabel = 'CONGESTED';
+          statusPing = '<span class="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-amber-500 animate-pulse"></span>';
+        } else {
+          statusColor = 'bg-emerald-500 shadow-[0_0_8px_#10b981]';
+          statusLabel = 'ACTIVE';
+          statusPing = '<span class="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-emerald-500 animate-pulse opacity-50"></span>';
+        }
+      }
+
       const themeClasses = tileMode === 'light'
         ? 'bg-white border text-xs border-slate-300 text-slate-800'
-        : 'bg-[#0c1830] border border-cyan-500/80 text-cyan-300';
+        : 'bg-[#0c1830] border border-cyan-500/60 text-cyan-300';
 
       divElement.innerHTML = `
-        <div class="h-6 w-6 rounded-md font-mono text-[9px] font-extrabold flex items-center justify-center shadow-lg transition hover:scale-110 active:scale-95 cursor-pointer ${themeClasses}">
+        <div class="h-6.5 w-6.5 rounded-md font-mono text-[9px] font-extrabold flex items-center justify-center shadow-lg transition hover:scale-110 active:scale-95 cursor-pointer relative ${themeClasses}" title="${code} Hub Status: ${statusLabel} (${associated.length} live tracks)">
           ${code}
+          ${statusPing}
+          <span class="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full border border-[#070b13] ${statusColor}"></span>
         </div>
       `;
 
@@ -394,10 +430,29 @@ export default function FreeMapTracker({
       });
 
       const mk = L.marker([coord.lat, coord.lng], { icon: customIcon });
+      
+      // Select flight or log on airport hub interaction
+      mk.on('click', () => {
+        onAppendLog(`🎯 HUB INTERCEPT: Querying traffic status at ${code} Airport Hub... Current Status: ${statusLabel} with ${associated.length} flight tracks mapped.`);
+        // Find first flight associated with this hub and select it
+        if (associated.length > 0) {
+          const firstFlight = associated[0];
+          onSelectFlight(firstFlight.id);
+        }
+      });
+
       mk.addTo(map);
       airportMarkersRef.current[code] = mk;
     });
   };
+
+  // Synchronize Airport Hub markers status when flights or style mode changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map) {
+      drawAirports(map);
+    }
+  }, [flights, tileMode]);
 
   // Sync Moving Flights dynamics & active styling
   useEffect(() => {
@@ -498,7 +553,9 @@ export default function FreeMapTracker({
     if (!selectedFlight) return;
 
     const geoPath = getGeographicFlightPath(selectedFlight);
-    const coordinates = geoPath.map(c => [c.lat, c.lng] as [number, number]);
+    const coordinates = geoPath
+      .map(c => [c.lat, c.lng] as [number, number])
+      .filter(c => !isNaN(c[0]) && !isNaN(c[1]) && isFinite(c[0]) && isFinite(c[1]));
 
     const isEmergency = selectedFlight.status === 'emergency';
 
